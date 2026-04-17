@@ -322,6 +322,8 @@ use crate::bottom_pane::SelectionItem;
 use crate::bottom_pane::SelectionViewParams;
 use crate::bottom_pane::custom_prompt_view::CustomPromptView;
 use crate::bottom_pane::popup_consts::standard_popup_hint_line;
+use crate::clipboard_paste::PasteImageError;
+use crate::clipboard_paste::PastedImageInfo;
 use crate::clipboard_paste::paste_image_to_temp_png;
 use crate::collaboration_modes;
 use crate::diff_render::display_path_for;
@@ -5019,26 +5021,9 @@ impl ChatWidget {
                 modifiers,
                 kind: KeyEventKind::Press,
                 ..
-            } if modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
-                && c.eq_ignore_ascii_case(&'v') =>
+            } if Self::is_image_paste_shortcut(c, modifiers) =>
             {
-                match paste_image_to_temp_png() {
-                    Ok((path, info)) => {
-                        tracing::debug!(
-                            "pasted image size={}x{} format={}",
-                            info.width,
-                            info.height,
-                            info.encoded_format.label()
-                        );
-                        self.attach_image(path);
-                    }
-                    Err(err) => {
-                        tracing::warn!("failed to paste image: {err}");
-                        self.add_to_history(history_cell::new_error_event(format!(
-                            "Failed to paste image: {err}",
-                        )));
-                    }
-                }
+                self.handle_image_paste_shortcut_with(paste_image_to_temp_png);
                 return;
             }
             other if other.kind == KeyEventKind::Press => {
@@ -5149,6 +5134,35 @@ impl ChatWidget {
                 }
                 InputResult::None => {}
             },
+        }
+    }
+
+    fn is_image_paste_shortcut(c: char, modifiers: KeyModifiers) -> bool {
+        c.eq_ignore_ascii_case(&'v')
+            && (modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+                || (cfg!(target_os = "macos") && modifiers.contains(KeyModifiers::SUPER)))
+    }
+
+    fn handle_image_paste_shortcut_with<F>(&mut self, paste_image: F)
+    where
+        F: FnOnce() -> Result<(PathBuf, PastedImageInfo), PasteImageError>,
+    {
+        match paste_image() {
+            Ok((path, info)) => {
+                tracing::debug!(
+                    "pasted image size={}x{} format={}",
+                    info.width,
+                    info.height,
+                    info.encoded_format.label()
+                );
+                self.attach_image(path);
+            }
+            Err(err) => {
+                tracing::warn!("failed to paste image: {err}");
+                self.add_to_history(history_cell::new_error_event(format!(
+                    "Failed to paste image: {err}",
+                )));
+            }
         }
     }
 

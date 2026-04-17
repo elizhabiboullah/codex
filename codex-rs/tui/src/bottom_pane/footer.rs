@@ -1006,8 +1006,13 @@ const SHORTCUTS: &[ShortcutDescriptor] = &[
     ShortcutDescriptor {
         id: ShortcutId::PasteImage,
         // Show Ctrl+Alt+V when running under WSL (terminals often intercept plain
-        // Ctrl+V); otherwise fall back to Ctrl+V.
+        // Ctrl+V); on macOS prefer Cmd+V; otherwise fall back to Ctrl+V.
         bindings: &[
+            #[cfg(target_os = "macos")]
+            ShortcutBinding {
+                key: key_hint::super_key(KeyCode::Char('v')),
+                condition: DisplayCondition::Always,
+            },
             ShortcutBinding {
                 key: key_hint::ctrl_alt(KeyCode::Char('v')),
                 condition: DisplayCondition::WhenUnderWSL,
@@ -1752,7 +1757,9 @@ mod tests {
             }
         };
 
-        let expected_key = if is_wsl {
+        let expected_key = if cfg!(target_os = "macos") {
+            key_hint::super_key(KeyCode::Char('v'))
+        } else if is_wsl {
             key_hint::ctrl_alt(KeyCode::Char('v'))
         } else {
             key_hint::ctrl(KeyCode::Char('v'))

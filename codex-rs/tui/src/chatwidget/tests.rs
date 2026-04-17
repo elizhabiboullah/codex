@@ -228,6 +228,52 @@ pub(super) fn chatwidget_snapshot_dir() -> PathBuf {
         .to_path_buf()
 }
 
+#[test]
+fn image_paste_shortcut_keeps_ctrl_v_and_adds_cmd_v_on_macos() {
+    assert!(ChatWidget::is_image_paste_shortcut(
+        'v',
+        KeyModifiers::CONTROL
+    ));
+    assert!(ChatWidget::is_image_paste_shortcut(
+        'v',
+        KeyModifiers::ALT
+    ));
+
+    if cfg!(target_os = "macos") {
+        assert!(ChatWidget::is_image_paste_shortcut(
+            'v',
+            KeyModifiers::SUPER
+        ));
+    } else {
+        assert!(!ChatWidget::is_image_paste_shortcut(
+            'v',
+            KeyModifiers::SUPER
+        ));
+    }
+}
+
+#[tokio::test]
+async fn image_paste_shortcut_attaches_returned_clipboard_image() {
+    let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    let image_path = PathBuf::from(test_path_display("/tmp/pasted-image.png"));
+
+    chat.handle_image_paste_shortcut_with(|| {
+        Ok((
+            image_path.clone(),
+            crate::clipboard_paste::PastedImageInfo {
+                width: 640,
+                height: 480,
+                encoded_format: crate::clipboard_paste::EncodedImageFormat::Png,
+            },
+        ))
+    });
+
+    assert_eq!(
+        chat.bottom_pane.composer_local_image_paths(),
+        vec![image_path]
+    );
+}
+
 macro_rules! assert_chatwidget_snapshot {
     ($name:expr, $value:expr $(,)?) => {{
         let mut settings = insta::Settings::clone_current();
